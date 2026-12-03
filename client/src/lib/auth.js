@@ -1,6 +1,7 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 const TOKEN_KEY = "learnova_token"
 const USER_KEY = "learnova_user"
+const requestTimeoutMs = 90_000
 const pendingLoginVerifications = new Map()
 
 export function getAuthErrorMessage(error, fallback) {
@@ -23,7 +24,7 @@ async function request(path, options = {}) {
   let response
   const isFormData = fetchOptions.body instanceof FormData
   const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), 10000)
+  const timeout = window.setTimeout(() => controller.abort(), requestTimeoutMs)
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...fetchOptions,
