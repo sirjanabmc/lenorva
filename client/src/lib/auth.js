@@ -75,6 +75,9 @@ export async function loginAccount(credentials) {
     method: "POST",
     body: credentials,
   })
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    throw new Error("The server returned an invalid sign-in response. Please try again.")
+  }
   if (result.requiresEmailVerification) {
     clearSession()
     return result

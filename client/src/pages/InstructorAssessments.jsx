@@ -323,7 +323,7 @@ export default function InstructorAssessments() {
                   <p className="mt-1 whitespace-pre-line text-sm text-gray-600 dark:text-gray-400">{assessment.instructions}</p>
                   {assessment.dueAt && <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Due {new Date(assessment.dueAt).toLocaleString()}</p>}
                 </div>
-                <button type="button" onClick={() => showSubmissions(assessment)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40">
+                <button type="button" onClick={() => showSubmissions(assessment)} disabled={loadingSubmissions} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40">
                   <Users size={15} /> {selectedAssessmentId === assessment.id ? "Hide submissions" : "View submissions"}
                 </button>
               </div>
