@@ -15,7 +15,7 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: CLIENT_ORIGIN
-        value: https://learnova-web.onrender.com
+        value: https://learnova-web-m96s.onrender.com
       - key: PAYMENT_SANDBOX_SIMULATOR
         value: "false"
 
@@ -31,4 +31,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        value: https://learnova-api.onrender.com/api
+        value: https://learnova-api-6dts.onrender.com/api
