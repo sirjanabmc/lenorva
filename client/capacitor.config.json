@@ -1,0 +1,8 @@
+{
+  "appId": "com.learnova.lms",
+  "appName": "Learnova",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

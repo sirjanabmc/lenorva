@@ -1,0 +1,16 @@
+{
+  "name": "lms-project",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "mobile:android": "npm --prefix client run android",
+    "mobile:ios": "npm --prefix client run ios",
+    "server": "npm --prefix server run dev",
+    "start": "npm --prefix server run start"
+  },
+  "dependencies": {
+    "multer": "^2.5.0",
+    "react-hot-toast": "^2.6.1"
+  }
+}
