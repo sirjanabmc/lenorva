@@ -3,6 +3,8 @@ const test = require("node:test");
 const mongoose = require("mongoose");
 const Conversation = require("../models/conversation.model");
 const Course = require("../models/course.model");
+const Assessment = require("../models/assessment.model");
+const AssessmentSubmission = require("../models/assessmentSubmission.model");
 const Enrollment = require("../models/enrollment.model");
 const Message = require("../models/message.model");
 const Payment = require("../models/payment.model");
@@ -33,6 +35,8 @@ test("instructor deletion removes owned learning records in one transaction", as
         courseFind: Course.find,
         courseDeleteMany: Course.deleteMany,
         enrollmentDeleteMany: Enrollment.deleteMany,
+        assessmentDeleteMany: Assessment.deleteMany,
+        assessmentSubmissionDeleteMany: AssessmentSubmission.deleteMany,
         reviewDeleteMany: Review.deleteMany,
         paymentDeleteMany: Payment.deleteMany,
         conversationFind: Conversation.find,
@@ -87,6 +91,14 @@ test("instructor deletion removes owned learning records in one transaction", as
         deletedFilters.enrollments = filter;
         return { deletedCount: 2 };
     };
+    Assessment.deleteMany = async (filter) => {
+        deletedFilters.assessments = filter;
+        return { deletedCount: 3 };
+    };
+    AssessmentSubmission.deleteMany = async (filter) => {
+        deletedFilters.assessmentSubmissions = filter;
+        return { deletedCount: 4 };
+    };
     Review.deleteMany = async (filter) => {
         deletedFilters.reviews = filter;
         return { deletedCount: 1 };
@@ -119,6 +131,8 @@ test("instructor deletion removes owned learning records in one transaction", as
         assert.deepEqual(response.body.deleted, {
             courses: 1,
             enrollments: 2,
+            assessments: 3,
+            assessmentSubmissions: 4,
             reviews: 1,
             payments: 3,
             conversations: 1,
@@ -130,6 +144,11 @@ test("instructor deletion removes owned learning records in one transaction", as
         assert.deepEqual(deletedFilters.courses, { instructor: instructorId });
         assert.deepEqual(deletedFilters.enrollments.$or[0].course.$in, [courseId]);
         assert.equal(deletedFilters.enrollments.$or[1].student, instructorId);
+        assert.deepEqual(deletedFilters.assessments, { course: { $in: [courseId] } });
+        assert.deepEqual(deletedFilters.assessmentSubmissions.$or, [
+            { course: { $in: [courseId] } },
+            { student: instructorId },
+        ]);
         assert.equal(deletedFilters.reviews.$or[0].course.$in[0], courseId);
         assert.equal(deletedFilters.payments.$or[0].course.$in[0], courseId);
         assert.deepEqual(deletedFilters.conversationLookup.$or, [
@@ -148,6 +167,8 @@ test("instructor deletion removes owned learning records in one transaction", as
         Course.find = originals.courseFind;
         Course.deleteMany = originals.courseDeleteMany;
         Enrollment.deleteMany = originals.enrollmentDeleteMany;
+        Assessment.deleteMany = originals.assessmentDeleteMany;
+        AssessmentSubmission.deleteMany = originals.assessmentSubmissionDeleteMany;
         Review.deleteMany = originals.reviewDeleteMany;
         Payment.deleteMany = originals.paymentDeleteMany;
         Conversation.find = originals.conversationFind;

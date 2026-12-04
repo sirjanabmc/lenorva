@@ -53,7 +53,7 @@ Administrator-only instructor management:
 - `PATCH /api/auth/me` updates the signed-in user's profile.
 - `POST /api/auth/me/roles` adds the instructor role to a signed-in account.
 - Password reset uses `POST /api/auth/forgot-password` and `POST /api/auth/reset-password`. The email contains a one-time link that proves access to the registered email; the password changes only after the link's token is verified. Links expire after one hour.
-- Email reset links need `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and optionally `SMTP_FROM`. For Gmail, enable 2-Step Verification and create an App Password; put that App Password in `SMTP_PASS`, never your regular Gmail password. Set `CLIENT_ORIGIN` to the frontend origin for CORS and reset links.
+- Account verification, sign-in, and password-reset emails use the Brevo transactional email API over HTTPS. Configure `BREVO_API_KEY`, `EMAIL_FROM` (a sender verified in Brevo), and optionally `EMAIL_FROM_NAME`. Render's free web services block outbound SMTP ports, so direct Gmail SMTP is not available there. Set `CLIENT_ORIGIN` to the frontend origin for CORS and email links.
 - Configure payment provider credentials in `.env` before enabling paid checkout. Unconfigured providers are not available for real payments.
 
 ## Demo data and tests

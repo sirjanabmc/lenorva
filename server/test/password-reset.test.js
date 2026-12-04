@@ -2,7 +2,6 @@ const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const test = require("node:test");
 const bcrypt = require("bcryptjs");
-const nodemailer = require("nodemailer");
 const User = require("../models/user.model");
 const { requestPasswordReset, resetPassword } = require("../controllers/user.controller");
 
@@ -24,12 +23,10 @@ function responseRecorder() {
 test("password reset email sends a one-time Learnova link to the registered address", async () => {
     const originals = {
         findOne: User.findOne,
-        createTransport: nodemailer.createTransport,
-        SMTP_HOST: process.env.SMTP_HOST,
-        SMTP_PORT: process.env.SMTP_PORT,
-        SMTP_USER: process.env.SMTP_USER,
-        SMTP_PASS: process.env.SMTP_PASS,
-        SMTP_FROM: process.env.SMTP_FROM,
+        fetch: global.fetch,
+        BREVO_API_KEY: process.env.BREVO_API_KEY,
+        EMAIL_FROM: process.env.EMAIL_FROM,
+        EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME,
         CLIENT_ORIGIN: process.env.CLIENT_ORIGIN,
     };
     const user = {
@@ -40,14 +37,12 @@ test("password reset email sends a one-time Learnova link to the registered addr
         async save() { },
     };
     let capturedFilter;
-    let capturedTransport;
+    let capturedRequest;
     let sentMail;
 
-    process.env.SMTP_HOST = "smtp.gmail.com";
-    process.env.SMTP_PORT = "587";
-    process.env.SMTP_USER = "learnova@gmail.com";
-    process.env.SMTP_PASS = "abcd efgh ijkl mnop";
-    process.env.SMTP_FROM = "Learnova LMS <learnova@gmail.com>";
+    process.env.BREVO_API_KEY = "test-api-key";
+    process.env.EMAIL_FROM = "no-reply@learnova.example";
+    process.env.EMAIL_FROM_NAME = "Learnova LMS";
     process.env.CLIENT_ORIGIN = "https://learnova.example";
     User.findOne = (filter) => {
         capturedFilter = filter;
@@ -55,12 +50,13 @@ test("password reset email sends a one-time Learnova link to the registered addr
             select: async () => user,
         };
     };
-    nodemailer.createTransport = (options) => {
-        capturedTransport = options;
+    global.fetch = async (url, options) => {
+        capturedRequest = { url, options };
+        sentMail = JSON.parse(options.body);
         return {
-            sendMail: async (mail) => {
-                sentMail = mail;
-            },
+            ok: true,
+            status: 201,
+            text: async () => JSON.stringify({ messageId: "test-message-id" }),
         };
     };
 
@@ -69,18 +65,20 @@ test("password reset email sends a one-time Learnova link to the registered addr
         await requestPasswordReset({ body: { emailAddress: " Sita@School.edu " } }, response);
         assert.equal(response.statusCode, 200);
         assert.deepEqual(capturedFilter, { emailAddress: "sita@school.edu" });
-        assert.equal(capturedTransport.host, "smtp.gmail.com");
-        assert.equal(capturedTransport.port, 587);
-        assert.equal(capturedTransport.auth.pass, "abcdefghijklmnop");
-        assert.equal(sentMail.to, "sita@school.edu");
+        assert.equal(capturedRequest.url, "https://api.brevo.com/v3/smtp/email");
+        assert.equal(capturedRequest.options.headers["api-key"], "test-api-key");
+        assert.deepEqual(sentMail.sender, {
+            name: "Learnova LMS",
+            email: "no-reply@learnova.example",
+        });
+        assert.equal(sentMail.to[0].email, "sita@school.edu");
         assert.match(sentMail.subject, /Learnova LMS/);
-        assert.match(sentMail.text, /one-time link/);
-        assert.match(sentMail.html, /<h1[^>]*>Reset your password<\/h1>/);
-        assert.match(sentMail.html, /href="https:\/\/learnova\.example\/reset-password\?token=[a-f0-9]{64}&amp;email=sita%40school\.edu"/);
+        assert.match(sentMail.htmlContent, /<h1[^>]*>Reset your password<\/h1>/);
+        assert.match(sentMail.htmlContent, /href="https:\/\/learnova\.example\/reset-password\?token=[a-f0-9]{64}&amp;email=sita%40school\.edu"/);
 
-        const link = sentMail.text.match(/https:\/\/learnova\.example\/reset-password\?[^\s]+/);
+        const link = sentMail.htmlContent.match(/href="(https:\/\/learnova\.example\/reset-password\?[^"]+)"/);
         assert.ok(link);
-        const resetUrl = new URL(link[0]);
+        const resetUrl = new URL(link[1].replace(/&amp;/g, "&"));
         const token = resetUrl.searchParams.get("token");
         assert.match(token, /^[a-f0-9]{64}$/);
         assert.equal(resetUrl.searchParams.get("email"), "sita@school.edu");
@@ -91,8 +89,8 @@ test("password reset email sends a one-time Learnova link to the registered addr
         assert.ok(user.resetPasswordExpires > new Date());
     } finally {
         User.findOne = originals.findOne;
-        nodemailer.createTransport = originals.createTransport;
-        for (const key of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "CLIENT_ORIGIN"]) {
+        global.fetch = originals.fetch;
+        for (const key of ["BREVO_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME", "CLIENT_ORIGIN"]) {
             if (originals[key] === undefined) delete process.env[key];
             else process.env[key] = originals[key];
         }
@@ -116,15 +114,13 @@ test("unknown email addresses receive the same generic response without sending 
     }
 });
 
-test("SMTP authentication failure leaves no usable token and explains the required configuration", async () => {
+test("email API rejection leaves no usable reset token", async () => {
     const originals = {
         findOne: User.findOne,
-        createTransport: nodemailer.createTransport,
-        SMTP_HOST: process.env.SMTP_HOST,
-        SMTP_PORT: process.env.SMTP_PORT,
-        SMTP_USER: process.env.SMTP_USER,
-        SMTP_PASS: process.env.SMTP_PASS,
-        SMTP_FROM: process.env.SMTP_FROM,
+        fetch: global.fetch,
+        BREVO_API_KEY: process.env.BREVO_API_KEY,
+        EMAIL_FROM: process.env.EMAIL_FROM,
+        EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME,
         CLIENT_ORIGIN: process.env.CLIENT_ORIGIN,
     };
     const user = {
@@ -133,33 +129,30 @@ test("SMTP authentication failure leaves no usable token and explains the requir
         async save() { },
     };
 
-    process.env.SMTP_HOST = "smtp.gmail.com";
-    process.env.SMTP_PORT = "587";
-    process.env.SMTP_USER = "learnova@gmail.com";
-    process.env.SMTP_PASS = "test-app-password";
+    process.env.BREVO_API_KEY = "test-api-key";
+    process.env.EMAIL_FROM = "no-reply@learnova.example";
     process.env.CLIENT_ORIGIN = "https://learnova.example";
     User.findOne = () => ({
         select: async () => user,
     });
-    nodemailer.createTransport = () => ({
-        sendMail: async () => {
-            throw Object.assign(new Error("SMTP authentication failed"), { code: "EAUTH" });
-        },
+    global.fetch = async () => ({
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ message: "Invalid API key" }),
     });
 
     try {
         const response = responseRecorder();
         await requestPasswordReset({ body: { emailAddress: user.emailAddress } }, response);
         assert.equal(response.statusCode, 503);
-        assert.match(response.body.message, /configured email provider rejected/i);
-        assert.match(response.body.message, /Gmail App Password/i);
+        assert.match(response.body.message, /couldn’t send a reset email/i);
         assert.equal(user.resetPasswordToken, undefined);
         assert.equal(user.resetPasswordExpires, undefined);
         assert.equal(user.resetPasswordRequestedAt, undefined);
     } finally {
         User.findOne = originals.findOne;
-        nodemailer.createTransport = originals.createTransport;
-        for (const key of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "CLIENT_ORIGIN"]) {
+        global.fetch = originals.fetch;
+        for (const key of ["BREVO_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME", "CLIENT_ORIGIN"]) {
             if (originals[key] === undefined) delete process.env[key];
             else process.env[key] = originals[key];
         }

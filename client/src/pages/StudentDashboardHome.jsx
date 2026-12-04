@@ -4,12 +4,7 @@ import { Link, useOutletContext } from "react-router-dom"
 import { getLibraryDashboard, getMyLibraryLoans } from "../lib/library"
 
 const cardClass = "rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900"
-const statStyles = {
-  violet: "bg-violet-50 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300",
-  blue: "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300",
-  emerald: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300",
-  amber: "bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300",
-}
+
 
 function formatDate(value) {
   return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
@@ -44,33 +39,32 @@ export default function StudentDashboardHome() {
     ? data?.summary?.overdueLoans || 0
     : loans.filter((loan) => loan.status === "issued" && new Date(loan.dueAt) < new Date()).length
   const cards = isAdmin ? [
-    { label: "Books in catalogue", value: data?.summary?.bookCount, icon: BookOpen, tone: "violet" },
-    { label: "Book categories", value: data?.summary?.categoryCount, icon: LibraryBig, tone: "blue" },
-    { label: "Library members", value: data?.summary?.memberCount, icon: Users, tone: "emerald" },
-    { label: "Books currently issued", value: activeLoans, icon: BookCopy, tone: "amber" },
+    { label: "Books in catalogue", value: data?.summary?.bookCount, icon: BookOpen },
+    { label: "Book categories", value: data?.summary?.categoryCount, icon: LibraryBig },
+    { label: "Library members", value: data?.summary?.memberCount, icon: Users },
+    { label: "Books currently issued", value: activeLoans, icon: BookCopy },
   ] : [
-    { label: "Books borrowed", value: loans.length, icon: BookOpen, tone: "violet" },
-    { label: "Currently borrowed", value: activeLoans, icon: BookCopy, tone: "blue" },
-    { label: "Overdue books", value: overdueLoans, icon: Clock3, tone: "amber" },
+    { label: "Books borrowed", value: loans.length, icon: BookOpen },
+    { label: "Currently borrowed", value: activeLoans, icon: BookCopy },
+    { label: "Overdue books", value: overdueLoans, icon: Clock3 },
   ]
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-violet-600 dark:text-violet-300">
-            My workspace
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">
+            {isAdmin ? "Library administration" : "Member space"}
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
-            Good morning, {user?.firstName || (isAdmin ? "Librarian" : "Reader")}
+          <h1 className="mt-1 text-3xl font-black tracking-tight text-gray-950 dark:text-white">
+            {isAdmin ? "Library dashboard" : `Welcome, ${user?.firstName || "reader"}`}
           </h1>
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            {isAdmin ? "A clear view of your books, members, and circulation." : "Discover books and keep track of your borrowing."}
+            {isAdmin ? "A clear view of your collection, members, and circulation." : "Discover books and keep track of your borrowed titles."}
           </p>
         </div>
-        <Link to={isAdmin ? "/instructor/catalog" : "/student/catalog"} className="hidden h-11 w-full max-w-xs items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 text-sm text-gray-500 shadow-sm transition hover:border-violet-200 md:flex dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
-          <BookOpen size={16} aria-hidden="true" />
-          {isAdmin ? "Browse the catalogue" : "Search books"}
+        <Link to={isAdmin ? "/instructor/loans" : "/student/catalog"} className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800">
+          {isAdmin ? "Manage circulation" : "Explore books"} <ArrowRight size={16} />
         </Link>
       </div>
 
@@ -119,17 +113,12 @@ export default function StudentDashboardHome() {
         </div>
       )}
 
-      <section
-        aria-label="Library statistics, scroll horizontally to see all statistics"
-        tabIndex={0}
-        className="mt-7 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-      >
-        {cards.map(({ label, value, icon: Icon, tone }) => (
-          <article key={label} className="flex min-h-28 min-w-[220px] flex-1 snap-start items-center gap-4 rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-violet-900">
-            <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${statStyles[tone]}`}><Icon size={21} /></span>
-            <div className="min-w-0">
-              <p className="text-3xl font-bold leading-none tracking-tight text-gray-900 dark:text-gray-100">{value ?? "—"}</p>
-              <p className="mt-2 text-xs font-medium text-gray-600 dark:text-gray-400">{label}</p>
+      <section aria-label="Library statistics" className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {cards.map(({ label, value, icon: Icon }) => (
+          <article key={label} className={cardClass}>
+            <div className="flex items-center gap-3">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"><Icon size={20} /></span>
+              <div><p className="text-2xl font-black">{value ?? "—"}</p><p className="text-xs font-semibold text-gray-500">{label}</p></div>
             </div>
           </article>
         ))}
@@ -141,7 +130,7 @@ export default function StudentDashboardHome() {
             <h2 className="text-lg font-black">{isAdmin ? "Recent circulation" : "Your borrowing history"}</h2>
             <p className="mt-1 text-sm text-gray-500">{isAdmin ? "Latest books issued to library members." : "See due dates and recently returned books."}</p>
           </div>
-          <Link to={isAdmin ? "/instructor/loans" : "/student/loans"} className="text-sm font-bold text-violet-700 hover:underline dark:text-violet-300">View all</Link>
+          <Link to={isAdmin ? "/instructor/loans" : "/student/loans"} className="text-sm font-bold text-emerald-700 hover:underline dark:text-emerald-300">View all</Link>
         </div>
         {loans.length ? (
           <div className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -154,7 +143,7 @@ export default function StudentDashboardHome() {
                     <p className="font-bold">{loan.book?.title || "Book no longer available"}</p>
                     <p className="text-xs text-gray-500">{isAdmin ? `${loan.member?.firstName || ""} ${loan.member?.lastName || ""}` : `Due ${formatDate(loan.dueAt)}`}</p>
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${loan.status === "returned" ? "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" : isOverdue ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300" : "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"}`}>
+                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${loan.status === "returned" ? "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" : isOverdue ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"}`}>
                     {loan.status === "returned" ? "Returned" : isOverdue ? "Overdue" : "Issued"}
                   </span>
                   {isAdmin && <span className="text-xs text-gray-500">Due {formatDate(loan.dueAt)}</span>}
@@ -172,7 +161,7 @@ export default function StudentDashboardHome() {
             ["Manage categories", "/instructor/categories", "Keep related books organized by subject."],
             ["Manage members", "/instructor/members", "Create member accounts and manage access."],
           ].map(([title, to, description]) => (
-            <Link key={to} to={to} className={`${cardClass} transition hover:-translate-y-0.5 hover:border-violet-300`}>
+            <Link key={to} to={to} className={`${cardClass} transition hover:-translate-y-0.5 hover:border-emerald-300`}>
               <h3 className="font-black">{title}</h3><p className="mt-2 text-sm text-gray-500">{description}</p>
             </Link>
           ))}

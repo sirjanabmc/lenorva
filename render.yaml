@@ -16,6 +16,12 @@ services:
         generateValue: true
       - key: CLIENT_ORIGIN
         value: https://learnova-web-m96s.onrender.com
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: Learnova LMS
       - key: PAYMENT_SANDBOX_SIMULATOR
         value: "false"
 

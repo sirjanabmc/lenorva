@@ -3,7 +3,6 @@ const { createHash } = require("node:crypto");
 const test = require("node:test");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const nodemailer = require("nodemailer");
 const User = require("../models/user.model");
 const { authenticate } = require("../middleware/authenticate");
 const {
@@ -32,19 +31,17 @@ test("registration creates an unverified account, sends a one-time email link, a
     const originals = {
         findOne: User.findOne,
         create: User.create,
-        createTransport: nodemailer.createTransport,
+        fetch: global.fetch,
     };
     const originalEnvironment = {};
-    for (const key of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "CLIENT_ORIGIN", "ADMIN_EMAIL"]) {
+    for (const key of ["BREVO_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME", "CLIENT_ORIGIN", "ADMIN_EMAIL"]) {
         originalEnvironment[key] = process.env[key];
     }
     let createdUser;
     let sentMail;
-    process.env.SMTP_HOST = "smtp.gmail.com";
-    process.env.SMTP_PORT = "587";
-    process.env.SMTP_USER = "learnova@gmail.com";
-    process.env.SMTP_PASS = "abcd efgh ijkl mnop";
-    process.env.SMTP_FROM = "Learnova <learnova@gmail.com>";
+    process.env.BREVO_API_KEY = "test-api-key";
+    process.env.EMAIL_FROM = "no-reply@learnova.example";
+    process.env.EMAIL_FROM_NAME = "Learnova LMS";
     process.env.CLIENT_ORIGIN = "https://learnova.example";
     delete process.env.ADMIN_EMAIL;
     User.findOne = async () => null;
@@ -52,11 +49,14 @@ test("registration creates an unverified account, sends a one-time email link, a
         createdUser = { ...input, _id: "507f1f77bcf86cd799439011", async save() { } };
         return createdUser;
     };
-    nodemailer.createTransport = () => ({
-        sendMail: async (mail) => {
-            sentMail = mail;
-        },
-    });
+    global.fetch = async (_url, options) => {
+        sentMail = JSON.parse(options.body);
+        return {
+            ok: true,
+            status: 201,
+            text: async () => JSON.stringify({ messageId: "test-message-id" }),
+        };
+    };
 
     try {
         const response = responseRecorder();
@@ -73,9 +73,10 @@ test("registration creates an unverified account, sends a one-time email link, a
         assert.equal(response.body.emailAddress, "sita@school.edu");
         assert.equal("token" in response.body, false);
         assert.equal("user" in response.body, false);
-        assert.equal(sentMail.to, "sita@school.edu");
+        assert.equal(sentMail.to[0].email, "sita@school.edu");
 
-        const verifyLink = new URL(sentMail.text.match(/https:\/\/learnova\.example\/verify-email\?[^\s]+/)[0]);
+        const verifyLinkMatch = sentMail.htmlContent.match(/href="(https:\/\/learnova\.example\/verify-email\?[^"]+)"/);
+        const verifyLink = new URL(verifyLinkMatch[1].replace(/&amp;/g, "&"));
         const rawToken = verifyLink.searchParams.get("token");
         assert.match(rawToken, /^[a-f0-9]{64}$/);
         assert.equal(verifyLink.searchParams.get("email"), "sita@school.edu");
@@ -86,7 +87,7 @@ test("registration creates an unverified account, sends a one-time email link, a
     } finally {
         User.findOne = originals.findOne;
         User.create = originals.create;
-        nodemailer.createTransport = originals.createTransport;
+        global.fetch = originals.fetch;
         for (const [key, value] of Object.entries(originalEnvironment)) {
             if (value === undefined) delete process.env[key];
             else process.env[key] = value;
@@ -180,10 +181,10 @@ test("a valid unexpired verification link marks the account verified and consume
 
 test("each login after initial email verification requires a fresh email link", async () => {
     const originalFindOne = User.findOne;
-    const originalCreateTransport = nodemailer.createTransport;
+    const originalFetch = global.fetch;
     const originalJwtSecret = process.env.JWT_SECRET;
     const originalEnvironment = {};
-    for (const key of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "CLIENT_ORIGIN"]) {
+    for (const key of ["BREVO_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME", "CLIENT_ORIGIN"]) {
         originalEnvironment[key] = process.env[key];
     }
     const token = "c".repeat(64);
@@ -202,18 +203,21 @@ test("each login after initial email verification requires a fresh email link", 
     };
     const sentMails = [];
     process.env.JWT_SECRET = "test-secret-with-at-least-thirty-two-characters";
-    process.env.SMTP_HOST = "smtp.gmail.com";
-    process.env.SMTP_PORT = "587";
-    process.env.SMTP_USER = "learnova@gmail.com";
-    process.env.SMTP_PASS = "abcd efgh ijkl mnop";
-    process.env.SMTP_FROM = "Learnova <learnova@gmail.com>";
+    process.env.BREVO_API_KEY = "test-api-key";
+    process.env.EMAIL_FROM = "no-reply@learnova.example";
+    process.env.EMAIL_FROM_NAME = "Learnova LMS";
     process.env.CLIENT_ORIGIN = "https://learnova.example";
     User.findOne = (filter) => filter.emailVerificationToken
         ? { select: async () => user }
         : Promise.resolve(user);
-    nodemailer.createTransport = () => ({
-        sendMail: async (mail) => sentMails.push(mail),
-    });
+    global.fetch = async (_url, options) => {
+        sentMails.push(JSON.parse(options.body));
+        return {
+            ok: true,
+            status: 201,
+            text: async () => JSON.stringify({ messageId: "test-message-id" }),
+        };
+    };
 
     try {
         const verificationResponse = responseRecorder();
@@ -235,8 +239,10 @@ test("each login after initial email verification requires a fresh email link", 
         }
         assert.equal(user.emailVerified, true);
         assert.equal(sentMails.length, 2);
-        const firstLink = new URL(sentMails[0].text.match(/https:\/\/learnova\.example\/verify-email\?[^\s]+/)[0]);
-        const secondLink = new URL(sentMails[1].text.match(/https:\/\/learnova\.example\/verify-email\?[^\s]+/)[0]);
+        const firstLinkMatch = sentMails[0].htmlContent.match(/href="(https:\/\/learnova\.example\/verify-email\?[^"]+)"/);
+        const secondLinkMatch = sentMails[1].htmlContent.match(/href="(https:\/\/learnova\.example\/verify-email\?[^"]+)"/);
+        const firstLink = new URL(firstLinkMatch[1].replace(/&amp;/g, "&"));
+        const secondLink = new URL(secondLinkMatch[1].replace(/&amp;/g, "&"));
         assert.match(firstLink.searchParams.get("loginToken"), /^[a-f0-9]{64}$/);
         assert.match(secondLink.searchParams.get("loginToken"), /^[a-f0-9]{64}$/);
         assert.notEqual(firstLink.searchParams.get("loginToken"), secondLink.searchParams.get("loginToken"));
@@ -245,7 +251,7 @@ test("each login after initial email verification requires a fresh email link", 
             .update(secondLink.searchParams.get("loginToken")).digest("hex"));
     } finally {
         User.findOne = originalFindOne;
-        nodemailer.createTransport = originalCreateTransport;
+        global.fetch = originalFetch;
         if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
         else process.env.JWT_SECRET = originalJwtSecret;
         for (const [key, value] of Object.entries(originalEnvironment)) {

@@ -95,7 +95,6 @@ function normalizeAssessmentInput(input) {
             maxPoints,
             dueAt,
             questions,
-            published: input.published !== false,
         },
     };
 }

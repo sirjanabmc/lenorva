@@ -34,7 +34,8 @@ The root `render.yaml` defines a Render Blueprint for the API and static web cli
 - Enter the existing MongoDB Atlas connection string for `MONGODB_URI`. Create a database user with only the permissions the app needs, and allow connections from the Render service.
 - Render generates `JWT_SECRET`. Do not replace it with a short or publicly shared value.
 - The default service URLs in `render.yaml` assume the names `learnova-api` and `learnova-web`. If Render assigns different URLs, update `CLIENT_ORIGIN` on the API and `VITE_API_URL` on the static site, then redeploy.
-- Add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to the API service to enable email verification and sign-in links.
+- Add `BREVO_API_KEY` and `EMAIL_FROM` to the API service to enable email verification, sign-in links, and password resets. Create a Brevo API key and verify the sender address in Brevo first.
+- The API sends password-reset links to the email address on the registered account. Email settings in `server/.env` are local only; enter them under the Render API service's Environment settings (or provide them when syncing the Blueprint). Render's free web services block outbound SMTP ports, so the app uses Brevo's HTTPS API.
 - Add `GEMINI_API_KEY` to enable AI features. Add the required payment-provider secrets only when configuring real checkout.
 - `PAYMENT_SANDBOX_SIMULATOR` is set to `false` so production does not advertise simulated payments.
 

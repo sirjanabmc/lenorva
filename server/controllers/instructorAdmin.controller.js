@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Course = require("../models/course.model");
+const Assessment = require("../models/assessment.model");
+const AssessmentSubmission = require("../models/assessmentSubmission.model");
 const Conversation = require("../models/conversation.model");
 const Enrollment = require("../models/enrollment.model");
 const Message = require("../models/message.model");
@@ -95,6 +97,12 @@ async function deleteAdminInstructor(req, res) {
             const enrollmentResult = await Enrollment.deleteMany({
                 $or: [{ course: { $in: courseIds } }, { student: instructor._id }],
             }, { session });
+            const assessmentSubmissionResult = await AssessmentSubmission.deleteMany({
+                $or: [{ course: { $in: courseIds } }, { student: instructor._id }],
+            }, { session });
+            const assessmentResult = await Assessment.deleteMany({
+                course: { $in: courseIds },
+            }, { session });
             const reviewResult = await Review.deleteMany({
                 $or: [
                     { course: { $in: courseIds } },
@@ -127,6 +135,8 @@ async function deleteAdminInstructor(req, res) {
             deletionSummary = {
                 courses: courseResult.deletedCount,
                 enrollments: enrollmentResult.deletedCount,
+                assessments: assessmentResult.deletedCount,
+                assessmentSubmissions: assessmentSubmissionResult.deletedCount,
                 reviews: reviewResult.deletedCount,
                 payments: paymentResult.deletedCount,
                 conversations: conversationResult.deletedCount,

@@ -3,9 +3,9 @@ const { createHash, randomBytes, randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const jwt = require("jsonwebtoken");
-const nodemailer = require("nodemailer");
 const { getUserRoles, hasRole } = require("../lib/userRoles");
 const { isManagedProfilePhoto: isManagedPhotoUrl } = require("../lib/profilePhoto");
+const { sendTransactionalEmail } = require("../lib/transactionalEmail");
 const User = require("../models/user.model");
 
 const uploadDirectory = path.join(__dirname, "..", "uploads");
@@ -30,25 +30,6 @@ function escapeHtml(value) {
 }
 
 async function sendPasswordResetEmail(user, token) {
-    const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
-    if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-        throw new Error("SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS must be configured");
-    }
-
-    const password = SMTP_HOST.toLowerCase() === "smtp.gmail.com"
-        ? SMTP_PASS.replace(/\s+/g, "")
-        : SMTP_PASS;
-    const port = Number(SMTP_PORT);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new Error("SMTP_PORT must be a valid port number");
-    }
-
-    const transporter = nodemailer.createTransport({
-        host: SMTP_HOST,
-        port,
-        secure: port === 465,
-        auth: { user: SMTP_USER, pass: password },
-    });
     const clientOrigin = (process.env.CLIENT_ORIGIN || "http://localhost:5173").replace(/\/+$/, "");
     const resetUrl = new URL("/reset-password", `${clientOrigin}/`);
     resetUrl.searchParams.set("token", token);
@@ -56,35 +37,14 @@ async function sendPasswordResetEmail(user, token) {
     const name = escapeHtml(user.firstName);
     const resetLink = escapeHtml(resetUrl.toString());
 
-    await transporter.sendMail({
-        from: process.env.SMTP_FROM || SMTP_USER,
+    await sendTransactionalEmail({
         to: user.emailAddress,
         subject: "Reset your Learnova LMS password",
-        text: `Hi ${user.firstName},\n\nUse this one-time link within 1 hour to verify your email and set a new Learnova LMS password:\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`,
         html: `<div style="margin:0;padding:40px 16px;background:#f5f3ff;font-family:Arial,sans-serif;color:#1f2937"><div style="max-width:520px;margin:0 auto;padding:36px 32px;background:#fff;border:1px solid #e9e5f5;border-radius:20px"><div style="margin-bottom:28px;color:#6d28d9;font-size:14px;font-weight:700;letter-spacing:1px">LEARNOVA</div><h1 style="margin:0 0 16px;font-size:25px;line-height:1.3">Reset your password</h1><p style="font-size:15px;line-height:1.7">Hi ${name}, we received a request to reset your Learnova password. Use the button below to choose a new one.</p><p style="margin:28px 0"><a href="${resetLink}" style="display:inline-block;padding:14px 22px;border-radius:10px;background:#6d28d9;color:#fff;text-decoration:none;font-size:15px;font-weight:700">Reset password</a></p><p style="font-size:13px;line-height:1.7;color:#6b7280">This one-time link expires in 1 hour. If you did not request a reset, you can safely ignore this email. Never share this link with anyone.</p><div style="margin-top:28px;padding-top:20px;border-top:1px solid #eeeaf5;font-size:12px;color:#9ca3af">Learnova · Learn, practice, grow</div></div></div>`,
     });
 }
 
 async function sendEmailVerification(user, token) {
-    const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
-    if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-        throw new Error("SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS must be configured");
-    }
-
-    const password = SMTP_HOST.toLowerCase() === "smtp.gmail.com"
-        ? SMTP_PASS.replace(/\s+/g, "")
-        : SMTP_PASS;
-    const port = Number(SMTP_PORT);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new Error("SMTP_PORT must be a valid port number");
-    }
-
-    const transporter = nodemailer.createTransport({
-        host: SMTP_HOST,
-        port,
-        secure: port === 465,
-        auth: { user: SMTP_USER, pass: password },
-    });
     const clientOrigin = (process.env.CLIENT_ORIGIN || "http://localhost:5173").replace(/\/+$/, "");
     const verifyUrl = new URL("/verify-email", `${clientOrigin}/`);
     verifyUrl.searchParams.set("token", token);
@@ -92,35 +52,14 @@ async function sendEmailVerification(user, token) {
     const name = escapeHtml(user.firstName);
     const verifyLink = escapeHtml(verifyUrl.toString());
 
-    await transporter.sendMail({
-        from: process.env.SMTP_FROM || SMTP_USER,
+    await sendTransactionalEmail({
         to: user.emailAddress,
         subject: "Verify your Learnova LMS email",
-        text: `Hi ${user.firstName},\n\nVerify your email address within 24 hours to sign in to Learnova LMS:\n${verifyUrl}\n\nIf you did not create this account, you can ignore this email.`,
         html: `<div style="margin:0;padding:40px 16px;background:#f5f3ff;font-family:Arial,sans-serif;color:#1f2937"><div style="max-width:520px;margin:0 auto;padding:36px 32px;background:#fff;border:1px solid #e9e5f5;border-radius:20px"><div style="margin-bottom:28px;color:#6d28d9;font-size:14px;font-weight:700;letter-spacing:1px">LEARNOVA</div><h1 style="margin:0 0 16px;font-size:25px;line-height:1.3">Verify your email</h1><p style="font-size:15px;line-height:1.7">Hi ${name}, verify your email address to finish creating your Learnova account.</p><p style="margin:28px 0"><a href="${verifyLink}" style="display:inline-block;padding:14px 22px;border-radius:10px;background:#6d28d9;color:#fff;text-decoration:none;font-size:15px;font-weight:700">Verify email</a></p><p style="font-size:13px;line-height:1.7;color:#6b7280">This one-time link expires in 24 hours. If you did not create this account, ignore this email.</p></div></div>`,
     });
 }
 
 async function sendLoginVerificationEmail(user, token) {
-    const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
-    if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-        throw new Error("SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS must be configured");
-    }
-
-    const password = SMTP_HOST.toLowerCase() === "smtp.gmail.com"
-        ? SMTP_PASS.replace(/\s+/g, "")
-        : SMTP_PASS;
-    const port = Number(SMTP_PORT);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new Error("SMTP_PORT must be a valid port number");
-    }
-
-    const transporter = nodemailer.createTransport({
-        host: SMTP_HOST,
-        port,
-        secure: port === 465,
-        auth: { user: SMTP_USER, pass: password },
-    });
     const clientOrigin = (process.env.CLIENT_ORIGIN || "http://localhost:5173").replace(/\/+$/, "");
     const loginUrl = new URL("/verify-email", `${clientOrigin}/`);
     loginUrl.searchParams.set("loginToken", token);
@@ -128,11 +67,9 @@ async function sendLoginVerificationEmail(user, token) {
     const name = escapeHtml(user.firstName);
     const loginLink = escapeHtml(loginUrl.toString());
 
-    await transporter.sendMail({
-        from: process.env.SMTP_FROM || SMTP_USER,
+    await sendTransactionalEmail({
         to: user.emailAddress,
         subject: "Confirm your Learnova sign-in",
-        text: `Hi ${user.firstName},\n\nSomeone signed in to your Learnova account. Confirm this sign-in within 15 minutes by opening this one-time link:\n${loginUrl}\n\nIf you did not try to sign in, ignore this email and your account will remain protected.`,
         html: `<div style="margin:0;padding:40px 16px;background:#f5f3ff;font-family:Arial,sans-serif;color:#1f2937"><div style="max-width:520px;margin:0 auto;padding:36px 32px;background:#fff;border:1px solid #e9e5f5;border-radius:20px"><div style="margin-bottom:28px;color:#6d28d9;font-size:14px;font-weight:700;letter-spacing:1px">LEARNOVA</div><h1 style="margin:0 0 16px;font-size:25px;line-height:1.3">Confirm your sign-in</h1><p style="font-size:15px;line-height:1.7">Hi ${name}, confirm this sign-in to your Learnova account. The one-time link expires in 15 minutes.</p><p style="margin:28px 0"><a href="${loginLink}" style="display:inline-block;padding:14px 22px;border-radius:10px;background:#6d28d9;color:#fff;text-decoration:none;font-size:15px;font-weight:700">Confirm sign-in</a></p><p style="font-size:13px;line-height:1.7;color:#6b7280">If you did not try to sign in, ignore this email. Your account will remain protected.</p></div></div>`,
     });
 }
@@ -528,21 +465,10 @@ async function requestPasswordReset(req, res) {
             user.resetPasswordExpires = undefined;
             user.resetPasswordRequestedAt = undefined;
             await user.save();
-            const authenticationFailed = error.code === "EAUTH" || error.responseCode === 535;
-            console.error(
-                authenticationFailed
-                    ? "Password reset SMTP authentication failed:"
-                    : "Password reset email delivery failed:",
-                error.message
-            );
-            const gmailHint = process.env.SMTP_HOST?.toLowerCase() === "smtp.gmail.com"
-                ? " For Gmail, use a Gmail App Password."
-                : "";
+            console.error("Password reset email delivery failed:", error.message);
             return res.status(503).json({
                 success: false,
-                message: authenticationFailed
-                    ? `Your configured email provider rejected its SMTP credentials. Check SMTP_USER and SMTP_PASS in server/.env.${gmailHint}`
-                    : "We couldn’t send a reset email right now. Please try again later or contact support.",
+                message: "We couldn’t send a reset email right now. Please try again later or contact support.",
             });
         }
 
