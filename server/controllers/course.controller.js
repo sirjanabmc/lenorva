@@ -33,6 +33,67 @@ function serializeCourse(course, { isEnrolled = true } = {}) {
     };
 }
 
+function serializeCourseSummary(course) {
+    return {
+        id: course._id,
+        title: course.title,
+        slug: course.slug,
+        description: course.description,
+        category: course.category,
+        level: course.level,
+        priceNpr: course.priceNpr || 0,
+        instructorName: course.instructorName,
+        thumbnailUrl: course.thumbnailUrl,
+        lessonCount: course.lessons.length,
+    };
+}
+
+async function getRelatedCourses(courseId, limit = 6, sourceCourse = null) {
+    let course = sourceCourse;
+    if (!course) {
+        const courseQuery = Course.findOne({
+            _id: courseId,
+            published: { $ne: false },
+        });
+        course = typeof courseQuery.lean === "function"
+            ? await courseQuery.lean()
+            : await courseQuery;
+    }
+    if (!course) return null;
+
+    const candidateQuery = Course.find({
+        _id: { $ne: course._id },
+        published: { $ne: false },
+    });
+    const candidates = (typeof candidateQuery.lean === "function"
+        ? await candidateQuery.lean()
+        : await candidateQuery) || [];
+
+    const category = String(course.category || "").trim().toLowerCase();
+    const level = String(course.level || "").trim().toLowerCase();
+    const instructorId = course.instructor ? String(course.instructor) : "";
+
+    const ranked = candidates
+        .map((candidate) => {
+            const candidateCategory = String(candidate.category || "").trim().toLowerCase();
+            const candidateLevel = String(candidate.level || "").trim().toLowerCase();
+            const candidateInstructorId = candidate.instructor ? String(candidate.instructor) : "";
+            let score = 0;
+            if (category && candidateCategory === category) score += 100;
+            if (level && candidateLevel === level) score += 20;
+            if (instructorId && candidateInstructorId === instructorId) score += 10;
+            return { candidate, score };
+        })
+        .sort((first, second) => {
+            if (second.score !== first.score) return second.score - first.score;
+            return new Date(second.createdAt || 0) - new Date(first.createdAt || 0);
+        })
+        .slice(0, limit)
+        .map(({ candidate }) => serializeCourseSummary(candidate));
+
+    return ranked;
+}
+
 async function listCourses(req, res) {
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
     const category = typeof req.query.category === "string" ? req.query.category.trim() : "";
@@ -91,10 +152,27 @@ async function getCourse(req, res) {
         return res.json({
             success: true,
             course: serializeCourse(course, { isEnrolled: Boolean(enrollment) }),
+            recommendations: [],
         });
     } catch (error) {
         console.error("Get course error:", error);
         return res.status(500).json({ success: false, message: "Unable to load this course." });
+    }
+}
+
+async function listCourseRecommendations(req, res) {
+    if (!mongoose.isValidObjectId(req.params.courseId)) {
+        return res.status(400).json({ success: false, message: "Invalid course ID." });
+    }
+    try {
+        const recommendations = await getRelatedCourses(req.params.courseId);
+        if (recommendations === null) {
+            return res.status(404).json({ success: false, message: "Course not found." });
+        }
+        return res.json({ success: true, recommendations });
+    } catch (error) {
+        console.error("List course recommendations error:", error);
+        return res.status(500).json({ success: false, message: "Unable to load course recommendations." });
     }
 }
 
@@ -253,6 +331,8 @@ module.exports = {
     completeLesson,
     enrollInCourse,
     getCourse,
+    getRelatedCourses,
+    listCourseRecommendations,
     getStudentDashboard,
     listCertificates,
     listCourses,

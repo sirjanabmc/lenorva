@@ -87,7 +87,15 @@ export async function completeSandboxPayment(reference, provider) {
 
 export async function getCourse(courseId) {
   const result = await request(`/courses/${courseId}`)
-  return result.course
+  return {
+    ...result.course,
+    recommendations: result.recommendations || result.course.recommendations || [],
+  }
+}
+
+export async function getCourseRecommendations(courseId) {
+  const result = await request(`/courses/${courseId}/recommendations`)
+  return result.recommendations
 }
 
 export async function enrollInCourse(courseId) {

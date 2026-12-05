@@ -4,9 +4,10 @@ import { useSelector } from "react-redux"
 import { Link, useOutletContext, useParams } from "react-router-dom"
 import Navbar from "../components/Navbar"
 import CourseReviewDialog from "../components/student/CourseReviewDialog"
+import CourseCard from "../components/student/CourseCard"
 import EmptyState from "../components/student/EmptyState"
 import StudentAssessments from "../components/student/StudentAssessments"
-import { completeLesson, enrollInCourse, getCourse, getStudentDashboard, getStudentReviews } from "../lib/student"
+import { completeLesson, enrollInCourse, getCourse, getCourseRecommendations, getStudentDashboard, getStudentReviews } from "../lib/student"
 import { getMediaUrl } from "../lib/media"
 import { getUserRoles } from "../lib/userRoles"
 
@@ -20,6 +21,7 @@ export default function StudentCourse({ publicPage = false }) {
   const [course, setCourse] = useState(null)
   const [enrollment, setEnrollment] = useState(null)
   const [courseReview, setCourseReview] = useState(null)
+  const [recommendations, setRecommendations] = useState([])
   const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(false)
   const [reviewError, setReviewError] = useState("")
   const [selectedLessonId, setSelectedLessonId] = useState(null)
@@ -35,8 +37,9 @@ export default function StudentCourse({ publicPage = false }) {
       getCourse(courseId),
       hasSession ? getStudentDashboard() : Promise.resolve({ enrollments: [] }),
       hasSession && canUseStudentActions ? getStudentReviews() : Promise.resolve([]),
+      getCourseRecommendations(courseId),
     ])
-      .then(([courseResult, dashboardResult, reviewsResult]) => {
+      .then(([courseResult, dashboardResult, reviewsResult, recommendationsResult]) => {
         if (!active) return
 
         if (courseResult.status === "rejected") {
@@ -59,6 +62,7 @@ export default function StudentCourse({ publicPage = false }) {
           (item) => String(item.course.id) === String(courseResult.value.id)
         )
         setEnrollment(foundEnrollment || null)
+        setRecommendations(recommendationsResult.status === "fulfilled" ? recommendationsResult.value : [])
         if (reviewsResult.status === "fulfilled") {
           setCourseReview(reviewsResult.value.find((review) => String(review.courseId) === String(courseResult.value.id)) || null)
           setReviewError("")
@@ -386,6 +390,28 @@ export default function StudentCourse({ publicPage = false }) {
         </section>
 
         {canUseStudentActions && enrollment && <StudentAssessments courseId={course.id} />}
+
+        {recommendations.length > 0 && (
+          <section className="mt-10" aria-labelledby="related-courses-heading">
+            <div className="mb-5 flex items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-violet-700 dark:text-violet-300">Keep learning</p>
+                <h2 id="related-courses-heading" className="mt-1 text-2xl font-bold text-slate-950 dark:text-white">Related courses</h2>
+              </div>
+              <Link to={cataloguePath} className="text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300">View all courses</Link>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {recommendations.map((recommendedCourse) => (
+                <CourseCard
+                  key={recommendedCourse.id}
+                  course={recommendedCourse}
+                  coursePath={publicPage ? `/courses/${recommendedCourse.id}` : `/student/courses/${recommendedCourse.id}`}
+                  isEnrolled={false}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
       {isReviewDialogOpen && (
         <CourseReviewDialog
